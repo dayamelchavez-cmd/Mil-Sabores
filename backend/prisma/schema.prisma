@@ -1,0 +1,103 @@
+// Prisma schema — Mil Sabores Regionales
+// Ver seccion 6 de CLAUDE.md para el modelo de datos de referencia.
+//
+// SQL Server no soporta enums nativos en Prisma: los campos "rol", "unidadVenta"
+// y "tipoMovimiento" se modelan como String y se validan a nivel de aplicacion
+// (DTOs con class-validator @IsIn, ver src/common/constants).
+//
+// Todas las relaciones usan onDelete/onUpdate: NoAction porque este sistema nunca
+// borra en cascada registros historicos (ventas, detalles, movimientos) — ver RN-06.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+model Usuario {
+  id             Int      @id @default(autoincrement())
+  nombreUsuario  String   @unique
+  contrasenaHash String
+  rol            String
+  creadoEn       DateTime @default(now())
+
+  ventas         Venta[]
+  movimientos    MovimientoInventario[]
+
+  @@map("usuarios")
+}
+
+model Producto {
+  id             Int      @id @default(autoincrement())
+  nombre         String
+  descripcion    String?
+  clasificacion  String
+  unidadVenta    String
+  precioUnitario Decimal  @db.Decimal(10, 2)
+  stockActual    Decimal  @default(0) @db.Decimal(10, 3)
+  activo         Boolean  @default(true)
+
+  detallesVenta  DetalleVenta[]
+  movimientos    MovimientoInventario[]
+
+  @@map("productos")
+}
+
+model Cliente {
+  id       Int     @id @default(autoincrement())
+  nombre   String
+  contacto String?
+
+  ventas   Venta[]
+
+  @@map("clientes")
+}
+
+model Venta {
+  id        Int      @id @default(autoincrement())
+  fecha     DateTime @default(now())
+  clienteId Int
+  usuarioId Int
+  total     Decimal  @db.Decimal(10, 2)
+
+  cliente     Cliente                @relation(fields: [clienteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario     Usuario                @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  detalles    DetalleVenta[]
+  movimientos MovimientoInventario[]
+
+  @@map("ventas")
+}
+
+model DetalleVenta {
+  id             Int     @id @default(autoincrement())
+  ventaId        Int
+  productoId     Int
+  cantidad       Decimal @db.Decimal(10, 3)
+  precioUnitario Decimal @db.Decimal(10, 2)
+  subtotal       Decimal @db.Decimal(10, 2)
+
+  venta    Venta    @relation(fields: [ventaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("detalles_venta")
+}
+
+model MovimientoInventario {
+  id             Int      @id @default(autoincrement())
+  productoId     Int
+  tipoMovimiento String
+  cantidad       Decimal  @db.Decimal(10, 3)
+  fecha          DateTime @default(now())
+  usuarioId      Int
+  ventaId        Int?
+
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  venta    Venta?   @relation(fields: [ventaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("movimientos_inventario")
+}
